@@ -1,14 +1,23 @@
+
 import javax.swing.*;
 import java.awt.*;
+import java.sql.*;
 
 public class BookCatalogForm extends JPanel {
+
+    private JTextField txtTitle;
+    private JTextField txtAuthor;
+    private JComboBox<CategoryItem> cmbCategory;
+    private JTextField txtIsbn;
+    private JTextField txtCopies;
+    private JTextField txtRack;
 
     public BookCatalogForm() {
         setLayout(new BorderLayout(15, 15));
         setBackground(Color.WHITE);
         setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
-        // ================= 1. HEADER =================
+        // HEADER
         JPanel header = new JPanel(new FlowLayout(FlowLayout.LEFT));
         header.setBackground(new Color(30, 65, 175));
         header.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
@@ -20,12 +29,11 @@ public class BookCatalogForm extends JPanel {
 
         add(header, BorderLayout.NORTH);
 
-        // ================= 2. CENTER CONTAINER (Form + Right Card) =================
+        // FORM
         JPanel centerPanel = new JPanel(new BorderLayout(20, 20));
         centerPanel.setBackground(Color.WHITE);
         centerPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        // --- Form Fields Panel (Grid of 6 rows, 2 columns) ---
         JPanel formPanel = new JPanel(new GridLayout(6, 2, 10, 12));
         formPanel.setBackground(Color.WHITE);
 
@@ -34,34 +42,32 @@ public class BookCatalogForm extends JPanel {
 
         JLabel lblTitle = new JLabel("Book Title:");
         lblTitle.setFont(labelFont);
-        JTextField txtTitle = new JTextField("Clean Code");
+        txtTitle = new JTextField();
         txtTitle.setFont(inputFont);
 
         JLabel lblAuthor = new JLabel("Author:");
         lblAuthor.setFont(labelFont);
-        JTextField txtAuthor = new JTextField("Robert C. Martin");
+        txtAuthor = new JTextField();
         txtAuthor.setFont(inputFont);
 
         JLabel lblCategory = new JLabel("Category:");
         lblCategory.setFont(labelFont);
-        JComboBox<String> cmbCategory = new JComboBox<>(new String[]{
-            "Computer Science", "Mathematics", "Science", "Literature"
-        });
+        cmbCategory = new JComboBox<>();
         cmbCategory.setFont(inputFont);
 
         JLabel lblIsbn = new JLabel("ISBN Code:");
         lblIsbn.setFont(labelFont);
-        JTextField txtIsbn = new JTextField("978-0132350884");
+        txtIsbn = new JTextField();
         txtIsbn.setFont(inputFont);
 
         JLabel lblCopies = new JLabel("Copies:");
         lblCopies.setFont(labelFont);
-        JTextField txtCopies = new JTextField("8");
+        txtCopies = new JTextField();
         txtCopies.setFont(inputFont);
 
         JLabel lblRack = new JLabel("Rack No.:");
         lblRack.setFont(labelFont);
-        JTextField txtRack = new JTextField("CS-R04");
+        txtRack = new JTextField();
         txtRack.setFont(inputFont);
 
         formPanel.add(lblTitle);
@@ -79,14 +85,16 @@ public class BookCatalogForm extends JPanel {
 
         centerPanel.add(formPanel, BorderLayout.CENTER);
 
-        // --- Right Side Decorative Book Panel ---
+        // RIGHT SIDE PANEL
         JPanel bookPanel = new JPanel();
         bookPanel.setLayout(new BoxLayout(bookPanel, BoxLayout.Y_AXIS));
         bookPanel.setBackground(new Color(235, 245, 255));
-        bookPanel.setBorder(BorderFactory.createLineBorder(new Color(190, 210, 235), 2));
+        bookPanel.setBorder(
+            BorderFactory.createLineBorder(new Color(190, 210, 235), 2)
+        );
         bookPanel.setPreferredSize(new Dimension(140, 0));
 
-        JLabel icon = new JLabel("📖"); // Clean emoji icon matching the mockup illustration concept
+        JLabel icon = new JLabel("📖");
         icon.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 36));
         icon.setAlignmentX(Component.CENTER_ALIGNMENT);
 
@@ -97,12 +105,10 @@ public class BookCatalogForm extends JPanel {
 
         JLabel inventory1 = new JLabel("NEW BOOK");
         inventory1.setFont(new Font("Arial", Font.BOLD, 12));
-        inventory1.setForeground(new Color(60, 60, 60));
         inventory1.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JLabel inventory2 = new JLabel("INVENTORY");
         inventory2.setFont(new Font("Arial", Font.BOLD, 12));
-        inventory2.setForeground(new Color(60, 60, 60));
         inventory2.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         bookPanel.add(Box.createVerticalGlue());
@@ -117,10 +123,12 @@ public class BookCatalogForm extends JPanel {
         centerPanel.add(bookPanel, BorderLayout.EAST);
         add(centerPanel, BorderLayout.CENTER);
 
-        // ================= 3. BOTTOM BUTTON PANEL =================
+        // BUTTONS
         JPanel buttonPanel = new JPanel(new GridLayout(1, 3, 15, 0));
         buttonPanel.setBackground(Color.WHITE);
-        buttonPanel.setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
+        buttonPanel.setBorder(
+            BorderFactory.createEmptyBorder(0, 10, 10, 10)
+        );
 
         JButton btnAdd = new JButton("+ Add");
         JButton btnUpdate = new JButton("Update");
@@ -147,16 +155,271 @@ public class BookCatalogForm extends JPanel {
 
         add(buttonPanel, BorderLayout.SOUTH);
 
-        // ================= 4. BUTTON ACTIONS =================
-        btnAdd.addActionListener(e -> JOptionPane.showMessageDialog(this, "Book added successfully!"));
-        btnUpdate.addActionListener(e -> JOptionPane.showMessageDialog(this, "Book updated successfully!"));
-        btnReset.addActionListener(e -> {
-            txtTitle.setText("");
-            txtAuthor.setText("");
+        // BUTTON ACTIONS
+        btnAdd.addActionListener(e -> addBook());
+        btnUpdate.addActionListener(e -> updateBook());
+        btnReset.addActionListener(e -> clearForm());
+
+        // LOAD CATEGORIES FROM DATABASE
+        loadCategories();
+    }
+
+    // CATEGORY CLASS
+    private static class CategoryItem {
+
+        int id;
+        String name;
+
+        CategoryItem(int id, String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        public String toString() {
+            return name;
+        }
+    }
+
+    // LOAD CATEGORIES
+    private void loadCategories() {
+
+        cmbCategory.removeAllItems();
+
+        String sql = "SELECT category_id, category_name FROM categories";
+
+        try (
+            Connection con = Database.getConnection();
+            Statement st = con.createStatement();
+            ResultSet rs = st.executeQuery(sql)
+        ) {
+            while (rs.next()) {
+                int id = rs.getInt("category_id");
+                String name = rs.getString("category_name");
+
+                cmbCategory.addItem(new CategoryItem(id, name));
+            }
+
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(
+                this,
+                "Unable to load categories: " + e.getMessage()
+            );
+        }
+
+        if (cmbCategory.getItemCount() == 0) {
+            JOptionPane.showMessageDialog(
+                this,
+                "No categories found in the database."
+            );
+        }
+    }
+
+    // VALIDATE FORM
+    private boolean validateForm() {
+
+        if (txtTitle.getText().trim().isEmpty()
+                || txtAuthor.getText().trim().isEmpty()
+                || txtIsbn.getText().trim().isEmpty()
+                || txtCopies.getText().trim().isEmpty()
+                || txtRack.getText().trim().isEmpty()) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "Please fill in all fields."
+            );
+            return false;
+        }
+
+        if (cmbCategory.getSelectedItem() == null) {
+            JOptionPane.showMessageDialog(
+                this,
+                "Please select a category."
+            );
+            return false;
+        }
+
+        try {
+            int copies = Integer.parseInt(txtCopies.getText().trim());
+
+            if (copies <= 0) {
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Copies must be greater than zero."
+                );
+                return false;
+            }
+
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(
+                this,
+                "Copies must be a valid whole number."
+            );
+            return false;
+        }
+
+        return true;
+    }
+
+    // ADD BOOK
+    private void addBook() {
+
+        if (!validateForm()) {
+            return;
+        }
+
+        String checkSql = "SELECT COUNT(*) FROM books WHERE isbn = ?";
+
+        String insertSql =
+            "INSERT INTO books " +
+            "(title, author, category_id, isbn, total_copies, rack_number) " +
+            "VALUES (?, ?, ?, ?, ?, ?)";
+
+        CategoryItem category =
+            (CategoryItem) cmbCategory.getSelectedItem();
+
+        try (Connection con = Database.getConnection()) {
+
+            // CHECK WHETHER ISBN ALREADY EXISTS
+            try (PreparedStatement check = con.prepareStatement(checkSql)) {
+
+                check.setString(1, txtIsbn.getText().trim());
+
+                try (ResultSet rs = check.executeQuery()) {
+                    rs.next();
+
+                    if (rs.getInt(1) > 0) {
+                        JOptionPane.showMessageDialog(
+                            this,
+                            "A book with this ISBN already exists."
+                        );
+                        return;
+                    }
+                }
+            }
+
+            // INSERT BOOK
+            try (PreparedStatement ps = con.prepareStatement(insertSql)) {
+
+                ps.setString(1, txtTitle.getText().trim());
+                ps.setString(2, txtAuthor.getText().trim());
+                ps.setInt(3, category.id);
+                ps.setString(4, txtIsbn.getText().trim());
+                ps.setInt(5, Integer.parseInt(txtCopies.getText().trim()));
+                ps.setString(6, txtRack.getText().trim());
+
+                ps.executeUpdate();
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Book added successfully!"
+                );
+
+                clearForm();
+            }
+
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(
+                this,
+                "Unable to add book: " + e.getMessage()
+            );
+        }
+    }
+
+    // UPDATE BOOK
+    private void updateBook() {
+
+        if (!validateForm()) {
+            return;
+        }
+
+        String oldIsbn = JOptionPane.showInputDialog(
+            this,
+            "Enter the existing ISBN of the book you want to update:"
+        );
+
+        if (oldIsbn == null || oldIsbn.trim().isEmpty()) {
+            return;
+        }
+
+        String checkSql = "SELECT COUNT(*) FROM books WHERE isbn = ?";
+
+        String updateSql =
+            "UPDATE books SET title = ?, author = ?, category_id = ?, " +
+            "isbn = ?, total_copies = ?, rack_number = ? WHERE isbn = ?";
+
+        CategoryItem category =
+            (CategoryItem) cmbCategory.getSelectedItem();
+
+        try (Connection con = Database.getConnection()) {
+
+            // CHECK THAT EXACTLY ONE BOOK MATCHES
+            try (PreparedStatement check = con.prepareStatement(checkSql)) {
+
+                check.setString(1, oldIsbn.trim());
+
+                try (ResultSet rs = check.executeQuery()) {
+                    rs.next();
+
+                    int count = rs.getInt(1);
+
+                    if (count == 0) {
+                        JOptionPane.showMessageDialog(
+                            this,
+                            "No book found with that ISBN."
+                        );
+                        return;
+                    }
+
+                    if (count > 1) {
+                        JOptionPane.showMessageDialog(
+                            this,
+                            "Multiple books have this ISBN. Update cancelled."
+                        );
+                        return;
+                    }
+                }
+            }
+
+            // UPDATE BOOK DETAILS
+            try (PreparedStatement ps = con.prepareStatement(updateSql)) {
+
+                ps.setString(1, txtTitle.getText().trim());
+                ps.setString(2, txtAuthor.getText().trim());
+                ps.setInt(3, category.id);
+                ps.setString(4, txtIsbn.getText().trim());
+                ps.setInt(5, Integer.parseInt(txtCopies.getText().trim()));
+                ps.setString(6, txtRack.getText().trim());
+                ps.setString(7, oldIsbn.trim());
+
+                ps.executeUpdate();
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Book updated successfully!"
+                );
+
+                clearForm();
+            }
+
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(
+                this,
+                "Unable to update book: " + e.getMessage()
+            );
+        }
+    }
+
+    // RESET FORM
+    private void clearForm() {
+
+        txtTitle.setText("");
+        txtAuthor.setText("");
+        txtIsbn.setText("");
+        txtCopies.setText("");
+        txtRack.setText("");
+
+        if (cmbCategory.getItemCount() > 0) {
             cmbCategory.setSelectedIndex(0);
-            txtIsbn.setText("");
-            txtCopies.setText("");
-            txtRack.setText("");
-        });
+        }
     }
 }
